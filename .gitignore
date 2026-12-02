@@ -1,6 +1,7 @@
 # Environment & Secrets (NEVER commit API keys, SSH keys, or personal configs)
 .env
 .env.*
+!.env.example
 secrets/
 *.pem
 *.key
