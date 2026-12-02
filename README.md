@@ -123,3 +123,4 @@ tts:
 - [ ] **Phase 2 (Agent 深化)**：接入真实 EasyTier 远程服务器 SSH、电脑截屏识图、RTSP 摄像头抓帧
 - [ ] **Phase 3 (多端延伸)**：iPhone 快捷指令 / Siri 接入、智能音箱主动播报与 ESP32 硬件适配
 - [ ] **Phase 4 (视觉演出)**：基于后端已预留的 `emotion` / `state` 事件流，按需挂接 Live2D / 3D 角色展示页
+- [ ] **Phase 5 (趣味陪伴扩展)**：引入好感度/心情演化系统，高好感度时通过 SVC/SVS（`RVC` / `So-VITS-SVC` / `Seed-VC` / `DiffSinger`）随机挑歌用角色声线演唱（支持随时插嘴打断）
