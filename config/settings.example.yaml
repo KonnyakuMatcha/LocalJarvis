@@ -16,15 +16,38 @@ llm:
   memory_distill_interval: 6
 
 tts:
-  # "edge" (zero-config free default) | "http_clone" (your local GPU / PRO 6000 voice clone API)
+  # "edge" (zero-config free default) | "http_clone" (Colab port-forward or local PRO 6000 clone API)
   provider: "edge"
   edge_voice: "zh-CN-XiaoyiNeural"
   edge_rate: "+5%"
-  # When switching to local voice cloning, set provider: "http_clone" and configure below:
-  clone_url: "" # e.g. "http://10.144.144.10:9880/tts"
-  clone_engine: "generic" # "generic" | "gpt_sovits" | "cosyvoice" | "openai"
-  clone_timeout_sec: 8.0
-  clone_extra: {}
+  # When switching to GPT-SoVITS v4 (Colab Ports 9880 -> 127.0.0.1:9880 or PRO 6000):
+  clone_url: "" # e.g. "http://127.0.0.1:9880/tts"
+  clone_engine: "gpt_sovits" # "generic" | "gpt_sovits" | "cosyvoice" | "openai"
+  clone_timeout_sec: 12.0
+  clone_extra:
+    text_lang: "zh"
+    top_k: 5
+    top_p: 1.0
+    temperature: 1.0
+    speed_factor: 1.0
+  # Emotion -> Reference Audio routing for GPT-SoVITS v4 (paths are on the TTS server side)
+  emotion_refs: {}
+    # neutral:
+    #   ref_audio_path: "/content/refs/neutral.wav"
+    #   prompt_text: "参考音频对应的原台词（日语干声就填日文，中配就填中文）"
+    #   prompt_lang: "ja"
+    # happy:
+    #   ref_audio_path: "/content/refs/happy.wav"
+    #   prompt_text: "..."
+    #   prompt_lang: "ja"
+    # angry:
+    #   ref_audio_path: "/content/refs/angry.wav"
+    #   prompt_text: "..."
+    #   prompt_lang: "ja"
+    # shy:
+    #   ref_audio_path: "/content/refs/shy.wav"
+    #   prompt_text: "..."
+    #   prompt_lang: "ja"
   fallback_to_edge: true
   min_sentence_chars: 6
 

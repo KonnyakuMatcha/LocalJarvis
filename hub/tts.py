@@ -117,14 +117,27 @@ class HttpCloneTTSProvider(TTSProvider):
         engine = self.cfg.clone_engine.lower()
         extra = dict(self.cfg.clone_extra)
         if engine == "gpt_sovits":
-            # GPT-SoVITS api_v2.py compatible payload
-            return {
+            # GPT-SoVITS v4 api_v2.py payload with emotion-based reference audio routing
+            ref_cfg = (
+                self.cfg.emotion_refs.get(emotion)
+                or self.cfg.emotion_refs.get("neutral")
+                or self.cfg.emotion_refs.get("default")
+            )
+            payload: dict = {
                 "text": text,
                 "text_lang": extra.pop("text_lang", "zh"),
                 "media_type": extra.pop("media_type", "wav"),
                 "streaming_mode": False,
+                "text_split_method": extra.pop("text_split_method", "cut5"),
                 **extra,
             }
+            if ref_cfg is not None:
+                payload["ref_audio_path"] = ref_cfg.ref_audio_path
+                payload["prompt_text"] = ref_cfg.prompt_text
+                payload["prompt_lang"] = ref_cfg.prompt_lang
+                if ref_cfg.aux_ref_audio_paths:
+                    payload["aux_ref_audio_paths"] = list(ref_cfg.aux_ref_audio_paths)
+            return payload
         if engine == "openai":
             # OpenAI / OpenAudio S1 compatible /v1/audio/speech payload
             return {

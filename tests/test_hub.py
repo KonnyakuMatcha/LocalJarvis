@@ -12,11 +12,11 @@ from fastapi.testclient import TestClient
 
 from hub.audio_gate import StreamingVAD
 from hub.brain import StreamTagParser
-from hub.config import AudioGateConfig, DevicesConfig, SSHHostConfig
+from hub.config import AudioGateConfig, DevicesConfig, EmotionRefConfig, SSHHostConfig, TTSConfig
 from hub.memory import MemoryStore
 from hub.server import HubRuntime, create_app
 from hub.tools import ToolRegistry
-from hub.tts import EdgeTTSProvider, SentenceSplitter, TTSProvider, TTSTaskManager
+from hub.tts import EdgeTTSProvider, HttpCloneTTSProvider, SentenceSplitter, TTSProvider, TTSTaskManager
 
 
 def test_memory_store_and_interruption_truncation(tmp_path: Path) -> None:
@@ -263,3 +263,37 @@ def test_fastapi_health_status_and_ws_wake_lock(tmp_path: Path) -> None:
 
         ws_a.send_json({"type": "ping"})
         assert ws_a.receive_json()["type"] == "pong"
+
+
+def test_gpt_sovits_emotion_reference_routing() -> None:
+    cfg = TTSConfig(
+        provider="http_clone",
+        clone_url="http://127.0.0.1:9880/tts",
+        clone_engine="gpt_sovits",
+        clone_extra={"text_lang": "zh", "top_k": 5},
+        emotion_refs={
+            "neutral": EmotionRefConfig(
+                ref_audio_path="/content/refs/neutral.wav",
+                prompt_text="おはようございます",
+                prompt_lang="ja",
+            ),
+            "shy": EmotionRefConfig(
+                ref_audio_path="/content/refs/shy.wav",
+                prompt_text="べ、別に…",
+                prompt_lang="ja",
+                aux_ref_audio_paths=["/content/refs/shy_aux.wav"],
+            ),
+        },
+    )
+    provider = HttpCloneTTSProvider(cfg)
+
+    p_shy = provider._build_payload("才不是特意帮你查的！", "shy")
+    assert p_shy["ref_audio_path"] == "/content/refs/shy.wav"
+    assert p_shy["prompt_lang"] == "ja"
+    assert p_shy["aux_ref_audio_paths"] == ["/content/refs/shy_aux.wav"]
+    assert p_shy["text_lang"] == "zh"
+
+    # Unknown emotion falls back cleanly to neutral
+    p_fallback = provider._build_payload("正在检查服务器", "thinking")
+    assert p_fallback["ref_audio_path"] == "/content/refs/neutral.wav"
+    assert p_fallback["prompt_text"] == "おはようございます"
