@@ -6,6 +6,10 @@ secrets/
 *.key
 config/persona.yaml
 config/devices.yaml
+config/settings.yaml
+config/keywords.txt
+config/.keywords_clean.tmp
+client/bin/
 
 # Personal runtime data (voiceprints, memory DB, audio caches)
 *.db

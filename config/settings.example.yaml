@@ -1,0 +1,59 @@
+# Copy to config/settings.yaml to customize (git-ignored if placed in secrets or override via .env)
+hub:
+  host: "0.0.0.0"
+  port: 8765
+  wake_lock_ms: 500
+  talking_timeout_sec: 40
+  auth_token: ""
+
+llm:
+  provider: "gemini"
+  model: "gemini-3.5-flash-lite"
+  api_base: "https://generativelanguage.googleapis.com/v1beta"
+  thinking_level: "MINIMAL"
+  temperature: 0.7
+  max_history_turns: 12
+  memory_distill_interval: 6
+
+tts:
+  # "edge" (zero-config free default) | "http_clone" (your local GPU / PRO 6000 voice clone API)
+  provider: "edge"
+  edge_voice: "zh-CN-XiaoyiNeural"
+  edge_rate: "+5%"
+  # When switching to local voice cloning, set provider: "http_clone" and configure below:
+  clone_url: "" # e.g. "http://10.144.144.10:9880/tts"
+  clone_engine: "generic" # "generic" | "gpt_sovits" | "cosyvoice" | "openai"
+  clone_timeout_sec: 8.0
+  clone_extra: {}
+  fallback_to_edge: true
+  min_sentence_chars: 6
+
+audio_gate:
+  sample_rate: 16000
+  vad_model_path: "models/silero_vad.onnx"
+  vad_threshold: 0.5
+  min_silence_sec: 0.7
+  short_utterance_silence_sec: 1.0
+  min_speech_sec: 0.25
+  barge_in_ms: 350
+  pre_roll_ms: 300
+  voiceprint_enabled: true
+  voiceprint_model_path: "models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx"
+  voiceprint_file: "data/owner_voiceprint.npy"
+  voiceprint_threshold: 0.52
+  voiceprint_strict_threshold: 0.60
+  short_reply_trust_sec: 12.0
+
+client:
+  client_id: "mac-main"
+  hub_ws_url: "ws://127.0.0.1:8765/ws/client"
+  # "auto" prefers compiled macOS VoiceProcessingIO hardware AEC on Mac, falls back to sounddevice
+  audio_backend: "auto"
+  kws_model_dir: "models/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01"
+  kws_keywords_file: "config/keywords.txt"
+  kws_threshold: 0.25
+  kws_score: 1.5
+  hotkey_enabled: true
+  oneshot_wait_ms: 450
+
+data_dir: "data"

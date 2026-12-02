@@ -1,0 +1,29 @@
+# Copy to config/devices.yaml to register your EasyTier servers, webhooks, and desktop apps
+ssh_hosts: {}
+  # Example GPU compute node in EasyTier mesh (replace `{}` above when uncommenting):
+  # gpu-node:
+  #   host: "10.144.144.10"
+  #   port: 22
+  #   username: "root"
+  #   key_path: "~/.ssh/id_ed25519"
+  #   description: "RTX PRO 6000 算力机"
+  #   allowed_readonly_prefixes:
+  #     - "nvidia-smi"
+  #     - "uptime"
+  #     - "free"
+  #     - "df"
+  #     - "docker ps"
+  #     - "docker logs --tail"
+  #   allowed_privileged_prefixes:
+  #     - "docker restart"
+  #     - "systemctl restart"
+
+webhooks: {}
+  # living_room_speaker: "http://10.144.144.20:8123/api/webhook/jarvis_announce"
+
+allowed_local_apps:
+  - "Safari"
+  - "Google Chrome"
+  - "Visual Studio Code"
+  - "Terminal"
+  - "Music"
