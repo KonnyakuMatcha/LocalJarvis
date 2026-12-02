@@ -1,0 +1,53 @@
+# Environment & Secrets (NEVER commit API keys, SSH keys, or personal configs)
+.env
+.env.*
+secrets/
+*.pem
+*.key
+config/persona.yaml
+config/devices.yaml
+
+# Personal runtime data (voiceprints, memory DB, audio caches)
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.npy
+*.wav
+*.pcm
+*.mp3
+data/
+cache/
+logs/
+
+# Local model weights (sherpa-onnx, TTS weights, Live2D/VRM models)
+models/
+weights/
+*.onnx
+*.ckpt
+*.pth
+*.safetensors
+*.bin
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Frontend (future web skin)
+node_modules/
+dist/
+.vite/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
