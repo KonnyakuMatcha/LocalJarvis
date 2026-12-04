@@ -8,6 +8,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import edge_tts
 import httpx
@@ -100,7 +101,9 @@ class HttpCloneTTSProvider(TTSProvider):
     def __init__(self, cfg: TTSConfig, fallback: TTSProvider | None = None) -> None:
         self.cfg = cfg
         self.fallback = fallback
-        self._client = httpx.AsyncClient(timeout=cfg.clone_timeout_sec)
+        host = (urlsplit(cfg.clone_url).hostname or "").lower()
+        is_local = host in {"127.0.0.1", "localhost", "::1"} or host.startswith(("10.", "192.168.", "172."))
+        self._client = httpx.AsyncClient(timeout=cfg.clone_timeout_sec, trust_env=not is_local)
 
     async def synthesize_pcm16(self, text: str, emotion: str = "neutral", lang: str | None = None) -> bytes:
         spoken = clean_for_speech(text)

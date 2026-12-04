@@ -355,20 +355,28 @@ def create_app(runtime: HubRuntime | None = None) -> FastAPI:
         engine = rt.settings.tts.clone_engine
         clone_url = rt.settings.tts.clone_url
         clone_online = False
+        error_detail = ""
         if provider == "http_clone" and clone_url:
             parts = urlsplit(clone_url)
+            host = (parts.hostname or "").lower()
+            is_local = host in {"127.0.0.1", "localhost", "::1"} or host.startswith(("10.", "192.168.", "172."))
             health_url = f"{parts.scheme}://{parts.netloc}/health"
             try:
-                async with httpx.AsyncClient(timeout=1.5) as client:
+                async with httpx.AsyncClient(timeout=2.0, trust_env=not is_local) as client:
                     r = await client.get(health_url)
                     clone_online = r.status_code < 500
-            except Exception:
+                    if not clone_online:
+                        error_detail = f"HTTP {r.status_code}"
+            except Exception as exc:
                 clone_online = False
+                error_detail = str(exc)
+            logger.info("TTS health check (%s): online=%s %s", health_url, clone_online, error_detail)
         return {
             "provider": provider,
             "engine": engine,
             "clone_url": clone_url,
             "clone_online": clone_online,
+            "error": error_detail,
             "fallback_to_edge": rt.settings.tts.fallback_to_edge,
         }
 
