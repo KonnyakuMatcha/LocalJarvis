@@ -35,6 +35,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=9885)
     parser.add_argument("--default-spk", default="", help="Default speaker prompt WAV path")
     parser.add_argument("--bf16", choices=["auto", "true", "false"], default="auto")
+    parser.add_argument("--ja-g2p-ratio", type=float, default=1.0, help="Kanji->Hiragana conversion ratio for JA (0.0-1.0)")
     parser.add_argument("--cuda-kernel", action="store_true", help="Enable BigVGAN custom CUDA kernel")
     args = parser.parse_args()
 
@@ -64,6 +65,9 @@ def main() -> None:
         use_deepspeed=False,
         use_qwen_emo=False,
     )
+    if hasattr(tts, "ja_text_process"):
+        tts.ja_text_process.g2p_ratio = max(0.0, min(1.0, args.ja_g2p_ratio))
+        print(f"[IndexTTS-2.5 Server] JA G2P ratio set to {tts.ja_text_process.g2p_ratio}", flush=True)
     infer_lock = threading.Lock()
     default_spk = args.default_spk
 
