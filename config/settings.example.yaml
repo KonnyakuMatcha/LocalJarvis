@@ -20,34 +20,28 @@ tts:
   provider: "edge"
   edge_voice: "zh-CN-XiaoyiNeural"
   edge_rate: "+5%"
-  # When switching to GPT-SoVITS v4 (Colab Ports 9880 -> 127.0.0.1:9880 or PRO 6000):
-  clone_url: "" # e.g. "http://127.0.0.1:9880/tts"
-  clone_engine: "gpt_sovits" # "generic" | "gpt_sovits" | "cosyvoice" | "openai"
-  clone_timeout_sec: 12.0
+  # Recommended: IndexTTS-2.5 (zero-shot, Colab Ports 9885 -> 127.0.0.1:9885 or local PRO 6000)
+  clone_url: "" # e.g. "http://127.0.0.1:9885/tts"
+  clone_engine: "indextts" # "indextts" | "gpt_sovits" | "cosyvoice" | "openai" | "generic"
+  clone_timeout_sec: 25.0
   clone_extra:
-    text_lang: "zh"
-    top_k: 5
-    top_p: 1.0
-    temperature: 1.0
-    speed_factor: 1.0
-  # Emotion -> Reference Audio routing for GPT-SoVITS v4 (paths are on the TTS server side)
+    lang: "auto" # "auto" (ZH/JA/EN) | "ZH" | "JA" | "EN"
+    spk_audio_prompt: "/content/datasets/kazusa/wavs/kazusa_band_Lobby_4.wav"
+    temperature: 0.6
+    top_p: 0.7
+    top_k: 20
+    duration_factor: 0.95
+  # Subtle emotion tinting for IndexTTS-2.5 (keep neutral empty for cleanest Recipe A naturalness)
   emotion_refs: {}
-    # neutral:
-    #   ref_audio_path: "/content/refs/neutral.wav"
-    #   prompt_text: "参考音频对应的原台词（日语干声就填日文，中配就填中文）"
-    #   prompt_lang: "ja"
     # happy:
-    #   ref_audio_path: "/content/refs/happy.wav"
-    #   prompt_text: "..."
-    #   prompt_lang: "ja"
+    #   ref_audio_path: "/content/datasets/kazusa/wavs/kazusa_band_EventLogin_1.wav"
+    #   emo_alpha: 0.38
     # angry:
-    #   ref_audio_path: "/content/refs/angry.wav"
-    #   prompt_text: "..."
-    #   prompt_lang: "ja"
+    #   ref_audio_path: "/content/datasets/kazusa/wavs/kazusa_band_EventLobby_4.wav"
+    #   emo_alpha: 0.40
     # shy:
-    #   ref_audio_path: "/content/refs/shy.wav"
-    #   prompt_text: "..."
-    #   prompt_lang: "ja"
+    #   ref_audio_path: "/content/datasets/kazusa/wavs/kazusa_MemorialLobby_2.wav"
+    #   emo_alpha: 0.35
   fallback_to_edge: true
   min_sentence_chars: 6
 

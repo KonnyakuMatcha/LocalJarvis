@@ -23,6 +23,17 @@ TARGET_CHANNELS = 1
 # Strip accidental markdown / emoji / stage directions before speaking
 _CLEAN_RE = re.compile(r"[`*_#>~]|\[[^\]]{1,24}\]")
 _SPLIT_RE = re.compile(r"(?<=[。！？；\.\!\?;，,])\s*")
+_KANA_RE = re.compile(r"[\u3040-\u30ff]")
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+
+
+def detect_indextts_lang(text: str) -> str:
+    """Detect IndexTTS-2.5 language code (JA / ZH / EN) from text script."""
+    if _KANA_RE.search(text):
+        return "JA"
+    if _CJK_RE.search(text):
+        return "ZH"
+    return "EN"
 
 
 def clean_for_speech(text: str) -> str:
@@ -116,6 +127,34 @@ class HttpCloneTTSProvider(TTSProvider):
     def _build_payload(self, text: str, emotion: str) -> dict:
         engine = self.cfg.clone_engine.lower()
         extra = dict(self.cfg.clone_extra)
+        if engine == "indextts":
+            # IndexTTS-2.5 server payload with tuned cross-lingual defaults (Recipe A)
+            lang_cfg = str(extra.pop("lang", "auto"))
+            lang = detect_indextts_lang(text) if lang_cfg.lower() == "auto" else lang_cfg.upper()
+            payload: dict = {
+                "text": text,
+                "lang": lang,
+                "temperature": extra.pop("temperature", 0.6),
+                "top_p": extra.pop("top_p", 0.7),
+                "top_k": extra.pop("top_k", 20),
+                "duration_factor": extra.pop("duration_factor", 0.95),
+                **extra,
+            }
+            if not payload.get("spk_audio_prompt"):
+                neutral_ref = self.cfg.emotion_refs.get("neutral") or self.cfg.emotion_refs.get("default")
+                if neutral_ref and neutral_ref.ref_audio_path:
+                    payload["spk_audio_prompt"] = neutral_ref.ref_audio_path
+            if emotion and emotion not in {"neutral", "default"}:
+                emo_cfg = self.cfg.emotion_refs.get(emotion)
+                if emo_cfg is not None:
+                    if emo_cfg.emo_vector:
+                        payload["emo_vector"] = list(emo_cfg.emo_vector)
+                        if emo_cfg.emo_alpha > 0:
+                            payload["emo_alpha"] = emo_cfg.emo_alpha
+                    elif emo_cfg.ref_audio_path and emo_cfg.emo_alpha > 0:
+                        payload["emo_audio_prompt"] = emo_cfg.ref_audio_path
+                        payload["emo_alpha"] = emo_cfg.emo_alpha
+            return payload
         if engine == "gpt_sovits":
             # GPT-SoVITS v4 api_v2.py payload with emotion-based reference audio routing
             ref_cfg = (

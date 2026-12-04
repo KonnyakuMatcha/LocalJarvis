@@ -32,19 +32,21 @@ class LLMConfig(BaseModel):
 
 
 class EmotionRefConfig(BaseModel):
-    ref_audio_path: str
+    ref_audio_path: str = ""
     prompt_text: str = ""
     prompt_lang: str = "ja"
     aux_ref_audio_paths: list[str] = Field(default_factory=list)
+    emo_alpha: float = 0.0
+    emo_vector: list[float] = Field(default_factory=list)
 
 
 class TTSConfig(BaseModel):
     provider: str = "edge"  # "edge" | "http_clone"
     edge_voice: str = "zh-CN-XiaoyiNeural"
     edge_rate: str = "+5%"
-    clone_url: str = ""  # e.g., http://127.0.0.1:9880/tts (VS Code Colab port forward or PRO 6000)
-    clone_engine: str = "generic"  # "generic" | "gpt_sovits" | "cosyvoice" | "openai"
-    clone_timeout_sec: float = 12.0
+    clone_url: str = ""  # e.g., http://127.0.0.1:9885/tts (IndexTTS-2.5) or :9880/tts (GPT-SoVITS)
+    clone_engine: str = "generic"  # "generic" | "indextts" | "gpt_sovits" | "cosyvoice" | "openai"
+    clone_timeout_sec: float = 25.0
     clone_extra: dict[str, Any] = Field(default_factory=dict)
     emotion_refs: dict[str, EmotionRefConfig] = Field(default_factory=dict)
     fallback_to_edge: bool = True

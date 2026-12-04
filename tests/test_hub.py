@@ -297,3 +297,52 @@ def test_gpt_sovits_emotion_reference_routing() -> None:
     p_fallback = provider._build_payload("正在检查服务器", "thinking")
     assert p_fallback["ref_audio_path"] == "/content/refs/neutral.wav"
     assert p_fallback["prompt_text"] == "おはようございます"
+
+
+def test_indextts_payload_recipe_a_and_auto_lang() -> None:
+    cfg = TTSConfig(
+        provider="http_clone",
+        clone_url="http://127.0.0.1:9885/tts",
+        clone_engine="indextts",
+        clone_extra={
+            "lang": "auto",
+            "spk_audio_prompt": "/content/datasets/kazusa/wavs/kazusa_band_Lobby_4.wav",
+            "temperature": 0.6,
+            "top_p": 0.7,
+            "top_k": 20,
+            "duration_factor": 0.95,
+        },
+        emotion_refs={
+            "happy": EmotionRefConfig(
+                ref_audio_path="/content/datasets/kazusa/wavs/kazusa_band_EventLogin_1.wav",
+                emo_alpha=0.38,
+            ),
+            "angry": EmotionRefConfig(
+                emo_vector=[0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5],
+                emo_alpha=0.8,
+            ),
+        },
+    )
+    provider = HttpCloneTTSProvider(cfg)
+
+    # Neutral keeps pure Recipe A (no emo_audio_prompt or emo_vector distortion)
+    p_zh = provider._build_payload("嗯，我知道了，马上帮你查。", "neutral")
+    assert p_zh["lang"] == "ZH"
+    assert p_zh["spk_audio_prompt"].endswith("kazusa_band_Lobby_4.wav")
+    assert p_zh["temperature"] == 0.6
+    assert p_zh["duration_factor"] == 0.95
+    assert "emo_audio_prompt" not in p_zh and "emo_vector" not in p_zh
+
+    # Japanese auto-detected via kana
+    p_ja = provider._build_payload("わかった、今すぐ確認してくるね。", "neutral")
+    assert p_ja["lang"] == "JA"
+
+    # Subtle emotion reference tinting
+    p_happy = provider._build_payload("太好了，服务都正常。", "happy")
+    assert p_happy["emo_audio_prompt"].endswith("kazusa_band_EventLogin_1.wav")
+    assert p_happy["emo_alpha"] == 0.38
+
+    # Vector emotion tinting
+    p_angry = provider._build_payload("快去休息！", "angry")
+    assert p_angry["emo_vector"] == [0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5]
+    assert p_angry["emo_alpha"] == 0.8
