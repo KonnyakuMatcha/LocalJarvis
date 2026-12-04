@@ -140,19 +140,19 @@ def main() -> None:
         for _, wav_path, _, ja_text in records:
             f.write(f"/content/datasets/kazusa/wavs/{wav_path.name}|kazusa|JA|{ja_text}\n")
 
-    def pick_ref(keywords: list[str], fallback_idx: int) -> tuple[str, Path, float, str]:
+    def pick_ref(preferred_ids: list[str], fallback_idx: int) -> tuple[str, Path, float, str]:
+        by_id = {r[0].lower(): r for r in records}
+        for pid in preferred_ids:
+            if pid.lower() in by_id:
+                return by_id[pid.lower()]
         candidates = [r for r in records if 3.5 <= r[2] <= 8.5]
-        for kw in keywords:
-            for r in candidates:
-                if kw.lower() in r[0].lower():
-                    return r
         return candidates[min(fallback_idx, len(candidates) - 1)]
 
     emotion_picks = {
-        "neutral": pick_ref(["LogIn_1", "Lobby_1", "Cafe_monolog_4"], 0),
-        "happy": pick_ref(["Birthday", "Relationship_Up", "EventLogin", "Cafe_act"], 1),
-        "shy": pick_ref(["Lobby_5", "Memorial", "Cafe_monolog_5", "LogIn_2"], 2),
-        "angry": pick_ref(["Lobby_3", "Lobby_4", "Season", "Cafe_monolog_1"], 3),
+        "neutral": pick_ref(["kazusa_LogIn_1", "kazusa_EventLogin_Season_End", "kazusa_band_Lobby_4"], 0),
+        "happy": pick_ref(["kazusa_band_EventLogin_1", "kazusa_band_Minigame_2", "kazusa_band_Minigame_Awesome"], 1),
+        "shy": pick_ref(["kazusa_MemorialLobby_2", "kazusa_band_Lobby_2", "kazusa_MemorialLobby_4"], 2),
+        "angry": pick_ref(["kazusa_band_EventLobby_4", "kazusa_EventLobby_4", "kazusa_band_EventLobby_3"], 3),
     }
 
     emotion_refs: dict[str, dict[str, str]] = {}
