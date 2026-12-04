@@ -361,10 +361,13 @@ def create_app(runtime: HubRuntime | None = None) -> FastAPI:
             host = (parts.hostname or "").lower()
             is_local = host in {"127.0.0.1", "localhost", "::1"} or host.startswith(("10.", "192.168.", "172."))
             health_url = f"{parts.scheme}://{parts.netloc}/health"
+            headers = {"X-Tunnel-Skip-AntiPhishing-Page": "1"} if host.endswith(".devtunnels.ms") else {}
             try:
-                async with httpx.AsyncClient(timeout=2.0, trust_env=not is_local) as client:
+                async with httpx.AsyncClient(
+                    timeout=4.0, trust_env=not is_local, follow_redirects=False, headers=headers
+                ) as client:
                     r = await client.get(health_url)
-                    clone_online = r.status_code < 500
+                    clone_online = r.status_code == 200
                     if not clone_online:
                         error_detail = f"HTTP {r.status_code}"
             except Exception as exc:

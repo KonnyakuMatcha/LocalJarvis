@@ -103,7 +103,8 @@ class HttpCloneTTSProvider(TTSProvider):
         self.fallback = fallback
         host = (urlsplit(cfg.clone_url).hostname or "").lower()
         is_local = host in {"127.0.0.1", "localhost", "::1"} or host.startswith(("10.", "192.168.", "172."))
-        self._client = httpx.AsyncClient(timeout=cfg.clone_timeout_sec, trust_env=not is_local)
+        headers = {"X-Tunnel-Skip-AntiPhishing-Page": "1"} if host.endswith(".devtunnels.ms") else {}
+        self._client = httpx.AsyncClient(timeout=cfg.clone_timeout_sec, trust_env=not is_local, headers=headers)
 
     async def synthesize_pcm16(self, text: str, emotion: str = "neutral", lang: str | None = None) -> bytes:
         spoken = clean_for_speech(text)
