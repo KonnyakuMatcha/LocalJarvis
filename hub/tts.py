@@ -59,7 +59,7 @@ class TTSProvider(ABC):
     name: str = "base"
 
     @abstractmethod
-    async def synthesize_pcm16(self, text: str, emotion: str = "neutral") -> bytes:
+    async def synthesize_pcm16(self, text: str, emotion: str = "neutral", lang: str | None = None) -> bytes:
         """Synthesize text into 16kHz mono 16-bit little-endian PCM bytes."""
 
 
@@ -72,11 +72,13 @@ class EdgeTTSProvider(TTSProvider):
         self.voice = voice
         self.rate = rate
 
-    async def synthesize_pcm16(self, text: str, emotion: str = "neutral") -> bytes:
+    async def synthesize_pcm16(self, text: str, emotion: str = "neutral", lang: str | None = None) -> bytes:
         spoken = clean_for_speech(text)
         if not spoken:
             return b""
-        comm = edge_tts.Communicate(spoken, voice=self.voice, rate=self.rate)
+        target_lang = (lang or "").lower()
+        voice = "ja-JP-NanamiNeural" if (target_lang == "ja" or (not target_lang and _KANA_RE.search(spoken))) else self.voice
+        comm = edge_tts.Communicate(spoken, voice=voice, rate=self.rate)
         mp3_chunks: list[bytes] = []
         async for chunk in comm.stream():
             if chunk["type"] == "audio":
@@ -100,16 +102,16 @@ class HttpCloneTTSProvider(TTSProvider):
         self.fallback = fallback
         self._client = httpx.AsyncClient(timeout=cfg.clone_timeout_sec)
 
-    async def synthesize_pcm16(self, text: str, emotion: str = "neutral") -> bytes:
+    async def synthesize_pcm16(self, text: str, emotion: str = "neutral", lang: str | None = None) -> bytes:
         spoken = clean_for_speech(text)
         if not spoken:
             return b""
         if not self.cfg.clone_url:
             if self.fallback:
-                return await self.fallback.synthesize_pcm16(spoken, emotion)
+                return await self.fallback.synthesize_pcm16(spoken, emotion, lang=lang)
             return b""
 
-        payload = self._build_payload(spoken, emotion)
+        payload = self._build_payload(spoken, emotion, lang_override=lang)
         try:
             resp = await self._client.post(self.cfg.clone_url, json=payload)
             resp.raise_for_status()
@@ -121,15 +123,16 @@ class HttpCloneTTSProvider(TTSProvider):
         except Exception as exc:
             logger.warning("Local clone TTS (%s) unavailable: %s", self.cfg.clone_url, exc)
             if self.cfg.fallback_to_edge and self.fallback is not None:
-                return await self.fallback.synthesize_pcm16(spoken, emotion)
+                return await self.fallback.synthesize_pcm16(spoken, emotion, lang=lang)
             raise
 
-    def _build_payload(self, text: str, emotion: str) -> dict:
+    def _build_payload(self, text: str, emotion: str, lang_override: str | None = None) -> dict:
         engine = self.cfg.clone_engine.lower()
         extra = dict(self.cfg.clone_extra)
         if engine == "indextts":
             # IndexTTS-2.5 server payload with tuned cross-lingual defaults (Recipe A)
-            lang_cfg = str(extra.pop("lang", "auto"))
+            lang_cfg = str(lang_override or extra.pop("lang", "auto"))
+            extra.pop("lang", None)
             lang = detect_indextts_lang(text) if lang_cfg.lower() == "auto" else lang_cfg.upper()
             payload: dict = {
                 "text": text,
@@ -252,12 +255,12 @@ class TTSTaskManager:
         self._done_enqueuing = False
         self._new_item = asyncio.Event()
 
-    def enqueue(self, text: str, emotion: str = "neutral") -> int:
+    def enqueue(self, text: str, emotion: str = "neutral", lang: str | None = None) -> int:
         if self._cancelled:
             return -1
         seq = self._next_seq
         self._next_seq += 1
-        task = asyncio.create_task(self.provider.synthesize_pcm16(text, emotion))
+        task = asyncio.create_task(self.provider.synthesize_pcm16(text, emotion, lang=lang))
         self._tasks.append((seq, text, emotion, task))
         self._new_item.set()
         return seq

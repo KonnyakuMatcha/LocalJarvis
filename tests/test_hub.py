@@ -76,7 +76,7 @@ class _DelayedFakeTTS(TTSProvider):
     def __init__(self, delays: dict[str, float]) -> None:
         self.delays = delays
 
-    async def synthesize_pcm16(self, text: str, emotion: str = "neutral") -> bytes:
+    async def synthesize_pcm16(self, text: str, emotion: str = "neutral", lang: str | None = None) -> bytes:
         await asyncio.sleep(self.delays.get(text, 0.01))
         return text.encode("utf-8")
 
@@ -352,3 +352,7 @@ def test_indextts_payload_recipe_a_and_auto_lang() -> None:
     p_angry = provider._build_payload("快去休息！", "angry")
     assert p_angry["emo_vector"] == [0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5]
     assert p_angry["emo_alpha"] == 0.8
+
+    # Explicit lang override wins even on pure-Kanji text
+    p_forced_ja = provider._build_payload("大丈夫。", "neutral", lang_override="ja")
+    assert p_forced_ja["lang"] == "JA"

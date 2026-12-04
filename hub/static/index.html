@@ -450,9 +450,17 @@
 
     <section class="composer">
       <div class="toolbar">
-        <div class="mode-group">
-          <button class="mode-btn active" id="modeChat" type="button">💬 智能对话</button>
-          <button class="mode-btn" id="modeTts" type="button">🎙️ 直接朗读 (纯测 TTS)</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="mode-group">
+            <button class="mode-btn active" id="modeChat" type="button">💬 智能对话</button>
+            <button class="mode-btn" id="modeTts" type="button">🎙️ 直接朗读</button>
+          </div>
+
+          <div class="mode-group" title="切换和纱回复与语音朗读的语言">
+            <button class="mode-btn lang-btn active" data-lang="zh" type="button">中文回复</button>
+            <button class="mode-btn lang-btn" data-lang="ja" type="button">日语回复</button>
+            <button class="mode-btn lang-btn" data-lang="auto" type="button">自动</button>
+          </div>
         </div>
 
         <div class="tts-controls" id="ttsControls">
@@ -501,6 +509,7 @@
     const avatarEl = $("avatar");
 
     let mode = "chat"; // "chat" | "tts"
+    let replyLang = localStorage.getItem("jarvis_reply_lang") || "zh"; // "zh" | "ja" | "auto"
     let muted = false;
     let ws = null;
     let wsConnected = false;
@@ -816,7 +825,7 @@
         const res = await fetch("/api/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, emotion: emo }),
+          body: JSON.stringify({ text, emotion: emo, lang: replyLang }),
         });
         if (!res.ok) {
           const err = await res.text();
@@ -870,7 +879,7 @@
       addMessage("user", text);
       activeAssistantMsg = addMessage("assistant", "…", "thinking");
       sendBtn.disabled = true;
-      ws.send(JSON.stringify({ type: "text_input", text }));
+      ws.send(JSON.stringify({ type: "text_input", text, reply_lang: replyLang }));
     }
 
     // Event bindings
@@ -911,6 +920,21 @@
     $("modeChat").onclick = () => setMode("chat");
     $("modeTts").onclick = () => setMode("tts");
     $("switchTtsBtn").onclick = () => setMode("tts");
+
+    function setReplyLang(nextLang) {
+      replyLang = nextLang;
+      localStorage.setItem("jarvis_reply_lang", replyLang);
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.lang === replyLang);
+      });
+      if (ws && wsConnected) {
+        ws.send(JSON.stringify({ type: "set_reply_lang", reply_lang: replyLang }));
+      }
+    }
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.onclick = () => setReplyLang(btn.dataset.lang);
+    });
+    setReplyLang(replyLang);
 
     document.querySelectorAll(".chip").forEach((chip) => {
       chip.onclick = () => sendMessage(chip.dataset.text);

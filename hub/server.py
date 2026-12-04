@@ -44,6 +44,7 @@ class ClientSession:
     last_model_msg_id: int = -1
     spoken_sentences: list[str] = field(default_factory=list)
     last_activity_at: float = field(default_factory=time.time)
+    reply_lang: str = "auto"  # "auto" | "zh" | "ja"
     pending_exec: dict[str, asyncio.Future[dict[str, Any]]] = field(default_factory=dict)
 
 
@@ -146,6 +147,7 @@ class HubRuntime:
         pcm16: bytes | None = None,
         text: str | None = None,
         bypass_voiceprint: bool = False,
+        reply_lang: str | None = None,
     ) -> None:
         # Step 1: Owner voiceprint gate on spoken audio
         strict_passed = True
@@ -165,8 +167,19 @@ class HubRuntime:
         sess.spoken_sentences.clear()
         sess.last_model_msg_id = -1
 
+        effective_lang = (reply_lang or sess.reply_lang or "auto").lower()
+        if effective_lang not in {"auto", "zh", "ja"}:
+            effective_lang = "auto"
+        sess.reply_lang = effective_lang
+
         sess.current_task = asyncio.create_task(
-            self._run_turn(sess, pcm16=pcm16, text=text, strict_voiceprint_passed=strict_passed)
+            self._run_turn(
+                sess,
+                pcm16=pcm16,
+                text=text,
+                strict_voiceprint_passed=strict_passed,
+                reply_lang=effective_lang,
+            )
         )
 
     async def _run_turn(
@@ -175,6 +188,7 @@ class HubRuntime:
         pcm16: bytes | None,
         text: str | None,
         strict_voiceprint_passed: bool,
+        reply_lang: str = "auto",
     ) -> None:
         tts_mgr = TTSTaskManager(self.tts_provider)
         sess.current_tts_mgr = tts_mgr
@@ -185,6 +199,7 @@ class HubRuntime:
         full_reply: list[str] = []
         current_emotion = "neutral"
         sleep_after = False
+        tts_lang = reply_lang if reply_lang in {"zh", "ja"} else None
 
         async def _producer() -> None:
             nonlocal heard_text, current_emotion, sleep_after
@@ -195,6 +210,7 @@ class HubRuntime:
                     user_text=text,
                     active_client_id=sess.client_id,
                     strict_voiceprint_passed=strict_voiceprint_passed,
+                    reply_lang=reply_lang,
                 ):
                     if ev.kind == "heard":
                         heard_text = ev.value
@@ -212,13 +228,13 @@ class HubRuntime:
                         full_reply.append(ev.value)
                         await self.send_json(sess, {"type": "text_delta", "text": ev.value})
                         for sentence in splitter.feed(ev.value):
-                            tts_mgr.enqueue(sentence, current_emotion)
+                            tts_mgr.enqueue(sentence, current_emotion, lang=tts_lang)
                     elif ev.kind == "sleep":
                         sleep_after = True
 
                 tail = splitter.flush()
                 if tail:
-                    tts_mgr.enqueue(tail, current_emotion)
+                    tts_mgr.enqueue(tail, current_emotion, lang=tts_lang)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -359,6 +375,7 @@ def create_app(runtime: HubRuntime | None = None) -> FastAPI:
     class DirectTTSRequest(BaseModel):
         text: str
         emotion: str = "neutral"
+        lang: str = "auto"
 
     @app.post("/api/tts")
     async def api_direct_tts(
@@ -370,7 +387,8 @@ def create_app(runtime: HubRuntime | None = None) -> FastAPI:
         text = req.text.strip()
         if not text:
             raise HTTPException(status_code=400, detail="text is required")
-        pcm16 = await rt.tts_provider.synthesize_pcm16(text, req.emotion)
+        lang_override = req.lang.lower() if req.lang.lower() in {"zh", "ja", "en"} else None
+        pcm16 = await rt.tts_provider.synthesize_pcm16(text, req.emotion, lang=lang_override)
         wav_bytes = pcm16_to_wav_bytes(pcm16) if pcm16 else b""
         return Response(content=wav_bytes, media_type="audio/wav")
 
@@ -497,11 +515,21 @@ def create_app(runtime: HubRuntime | None = None) -> FastAPI:
                         await rt.send_json(sess, {"type": "sleep", "reason": "client_request"})
                     elif mtype == "interrupt":
                         await rt.cancel_session_response(sess, interrupted=True)
+                    elif mtype == "set_reply_lang":
+                        lang_val = str(data.get("reply_lang", "auto")).lower()
+                        if lang_val in {"auto", "zh", "ja"}:
+                            sess.reply_lang = lang_val
                     elif mtype == "text_input":
                         user_text = str(data.get("text", "")).strip()
+                        req_lang = str(data.get("reply_lang", sess.reply_lang)).lower()
                         if user_text:
                             sess.talking = True
-                            await rt.handle_utterance(sess, text=user_text, bypass_voiceprint=True)
+                            await rt.handle_utterance(
+                                sess,
+                                text=user_text,
+                                bypass_voiceprint=True,
+                                reply_lang=req_lang,
+                            )
                     elif mtype == "exec_result":
                         req_id = data.get("req_id", "")
                         fut = sess.pending_exec.pop(req_id, None)

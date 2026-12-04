@@ -177,9 +177,17 @@ class JarvisBrain:
             )
         return "\n".join(rules)
 
-    def _build_dynamic_reminder(self) -> str:
+    def _build_dynamic_reminder(self, reply_lang: str = "auto") -> str:
         now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         lines = [f"[系统提醒] 当前时间: {now_str}"]
+        if reply_lang == "ja":
+            lines.append(
+                "[回复语言锁定: 日语] 本轮请务必全程使用地道自然的日语回复（贴合杏山和纱原作语感，正文禁止出现中文解释，情绪标签仍用英文如 [neutral]/[shy]）。"
+            )
+        elif reply_lang == "zh":
+            lines.append(
+                "[回复语言锁定: 中文] 本轮请务必使用自然清爽的中文口语回复（情绪标签仍用英文如 [neutral]/[shy]）。"
+            )
         facts = self.memory.get_memories(limit=15)
         if facts:
             lines.append("已记住的长期信息: " + "；".join(f.fact for f in facts))
@@ -195,6 +203,7 @@ class JarvisBrain:
         self,
         user_pcm16: bytes | None = None,
         user_text: str | None = None,
+        reply_lang: str = "auto",
     ) -> list[dict[str, Any]]:
         contents: list[dict[str, Any]] = []
 
@@ -211,7 +220,7 @@ class JarvisBrain:
             contents.append({"role": role, "parts": [{"text": msg.content}]})
 
         # 3. Current turn with dynamic system_reminder + audio (or text)
-        parts: list[dict[str, Any]] = [{"text": self._build_dynamic_reminder()}]
+        parts: list[dict[str, Any]] = [{"text": self._build_dynamic_reminder(reply_lang=reply_lang)}]
         if user_pcm16:
             wav_bytes = pcm16_to_wav_bytes(user_pcm16)
             parts.append(
@@ -273,11 +282,12 @@ class JarvisBrain:
         user_text: str | None = None,
         active_client_id: str = "",
         strict_voiceprint_passed: bool = True,
+        reply_lang: str = "auto",
     ) -> AsyncIterator[BrainEvent]:
         """Stream response events, seamlessly executing tool calls mid-turn with spoken transitions."""
         expect_audio = bool(user_pcm16)
         system_text = self.build_system_instruction(expect_audio_input=expect_audio)
-        contents = self.build_contents(user_pcm16=user_pcm16, user_text=user_text)
+        contents = self.build_contents(user_pcm16=user_pcm16, user_text=user_text, reply_lang=reply_lang)
         parser = StreamTagParser(self.persona_cfg.emotions)
 
         tool_calls: list[dict[str, Any]] = []
@@ -297,7 +307,11 @@ class JarvisBrain:
         # If the model requested device/agent tool execution, emit fast spoken transition then run tools
         if tool_calls:
             if not "".join(raw_text_acc).strip():
-                filler = random.choice(self.persona_cfg.tool_transition_phrases)
+                filler = (
+                    "うん、わかった。今すぐ確認してくるから、少し待っててね。"
+                    if reply_lang == "ja"
+                    else random.choice(self.persona_cfg.tool_transition_phrases)
+                )
                 yield BrainEvent(kind="emotion", value="thinking")
                 yield BrainEvent(kind="text_delta", value=filler)
 
