@@ -27,6 +27,26 @@ _SPLIT_RE = re.compile(r"(?<=[。！？；\.\!\?;，,])\s*")
 _KANA_RE = re.compile(r"[\u3040-\u30ff]")
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 
+# Common Sino-Japanese / Blue Archive proper-noun fixes when synthesizing JA with IndexTTS-2.5
+_JA_PRONUNCIATION_FIXES: tuple[tuple[str, str], ...] = (
+    ("老師", "先生"),
+    ("老师", "先生"),
+    ("杏山和紗", "きょうやま カズサ"),
+    ("杏山和纱", "きょうやま カズサ"),
+    ("和紗", "カズサ"),
+    ("和纱", "カズサ"),
+    ("宇澤玲紗", "うざわ レイサ"),
+    ("宇泽玲纱", "うざわ レイサ"),
+    ("玲紗", "レイサ"),
+    ("玲纱", "レイサ"),
+)
+
+
+def normalize_ja_for_indextts(text: str) -> str:
+    for wrong, right in _JA_PRONUNCIATION_FIXES:
+        text = text.replace(wrong, right)
+    return text
+
 
 def detect_indextts_lang(text: str) -> str:
     """Detect IndexTTS-2.5 language code (JA / ZH / EN) from text script."""
@@ -138,8 +158,9 @@ class HttpCloneTTSProvider(TTSProvider):
             lang_cfg = str(lang_override or extra.pop("lang", "auto"))
             extra.pop("lang", None)
             lang = detect_indextts_lang(text) if lang_cfg.lower() == "auto" else lang_cfg.upper()
+            final_text = normalize_ja_for_indextts(text) if lang == "JA" else text
             payload: dict = {
-                "text": text,
+                "text": final_text,
                 "lang": lang,
                 "temperature": extra.pop("temperature", 0.6),
                 "top_p": extra.pop("top_p", 0.7),

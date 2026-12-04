@@ -353,6 +353,8 @@ def test_indextts_payload_recipe_a_and_auto_lang() -> None:
     assert p_angry["emo_vector"] == [0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5]
     assert p_angry["emo_alpha"] == 0.8
 
-    # Explicit lang override wins even on pure-Kanji text
-    p_forced_ja = provider._build_payload("大丈夫。", "neutral", lang_override="ja")
+    # Explicit lang override wins even on pure-Kanji text, and normalizes Sino-Japanese terms
+    p_forced_ja = provider._build_payload("老師、大丈夫？和紗だよ。", "neutral", lang_override="ja")
     assert p_forced_ja["lang"] == "JA"
+    assert "先生" in p_forced_ja["text"] and "老師" not in p_forced_ja["text"]
+    assert "カズサ" in p_forced_ja["text"]
