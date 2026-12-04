@@ -8,12 +8,15 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
+import httpx
 import uvicorn
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
 
 from hub.audio_gate import StreamingVAD, VoiceprintGate
 from hub.brain import JarvisBrain, pcm16_to_wav_bytes
@@ -207,6 +210,7 @@ class HubRuntime:
                         await self.send_json(sess, {"type": "tool_result", "tool": ev.value, "result": ev.meta or {}})
                     elif ev.kind == "text_delta":
                         full_reply.append(ev.value)
+                        await self.send_json(sess, {"type": "text_delta", "text": ev.value})
                         for sentence in splitter.feed(ev.value):
                             tts_mgr.enqueue(sentence, current_emotion)
                     elif ev.kind == "sleep":
@@ -280,6 +284,10 @@ def create_app(runtime: HubRuntime | None = None) -> FastAPI:
         if expected and token != expected:
             raise HTTPException(status_code=401, detail="Invalid auth token")
 
+    @app.get("/")
+    async def web_ui() -> FileResponse:
+        return FileResponse(Path(__file__).resolve().parent / "static" / "index.html")
+
     @app.get("/health")
     async def health() -> dict[str, Any]:
         return {"status": "ok", "version": "0.1.0"}
@@ -291,7 +299,10 @@ def create_app(runtime: HubRuntime | None = None) -> FastAPI:
         return {
             "persona": rt.persona.name,
             "llm_model": rt.settings.llm.model,
+            "api_key_configured": bool(rt.settings.gemini_api_key),
             "tts_provider": rt.tts_provider.name,
+            "tts_engine": rt.settings.tts.clone_engine,
+            "clone_url": rt.settings.tts.clone_url,
             "vad_backend": sample_vad.backend_name,
             "voiceprint_ready": rt.voiceprint.is_ready,
             "connected_clients": [
@@ -301,6 +312,67 @@ def create_app(runtime: HubRuntime | None = None) -> FastAPI:
             "memory_messages": rt.memory.count_messages(),
             "long_term_facts": len(rt.memory.get_memories()),
         }
+
+    @app.get("/api/history")
+    async def api_history(x_jarvis_token: str | None = Header(default=None)) -> dict[str, Any]:
+        _check_auth(x_jarvis_token)
+        msgs = rt.memory.get_recent_messages(max_turns=25)
+        facts = rt.memory.get_memories(limit=20)
+        return {
+            "messages": [
+                {"id": m.id, "role": m.role, "content": m.content, "interrupted": m.interrupted, "created_at": m.created_at}
+                for m in msgs
+            ],
+            "facts": [{"id": f.id, "fact": f.fact} for f in facts],
+        }
+
+    @app.post("/api/history/clear")
+    async def api_history_clear(x_jarvis_token: str | None = Header(default=None)) -> dict[str, Any]:
+        _check_auth(x_jarvis_token)
+        rt.memory.clear_messages()
+        return {"status": "cleared"}
+
+    @app.get("/api/tts/health")
+    async def api_tts_health(x_jarvis_token: str | None = Header(default=None)) -> dict[str, Any]:
+        _check_auth(x_jarvis_token)
+        provider = rt.settings.tts.provider
+        engine = rt.settings.tts.clone_engine
+        clone_url = rt.settings.tts.clone_url
+        clone_online = False
+        if provider == "http_clone" and clone_url:
+            parts = urlsplit(clone_url)
+            health_url = f"{parts.scheme}://{parts.netloc}/health"
+            try:
+                async with httpx.AsyncClient(timeout=1.5) as client:
+                    r = await client.get(health_url)
+                    clone_online = r.status_code < 500
+            except Exception:
+                clone_online = False
+        return {
+            "provider": provider,
+            "engine": engine,
+            "clone_url": clone_url,
+            "clone_online": clone_online,
+            "fallback_to_edge": rt.settings.tts.fallback_to_edge,
+        }
+
+    class DirectTTSRequest(BaseModel):
+        text: str
+        emotion: str = "neutral"
+
+    @app.post("/api/tts")
+    async def api_direct_tts(
+        req: DirectTTSRequest,
+        x_jarvis_token: str | None = Header(default=None),
+    ) -> Response:
+        """Direct TTS audition endpoint for the Web UI (does not invoke LLM)."""
+        _check_auth(x_jarvis_token)
+        text = req.text.strip()
+        if not text:
+            raise HTTPException(status_code=400, detail="text is required")
+        pcm16 = await rt.tts_provider.synthesize_pcm16(text, req.emotion)
+        wav_bytes = pcm16_to_wav_bytes(pcm16) if pcm16 else b""
+        return Response(content=wav_bytes, media_type="audio/wav")
 
     @app.post("/api/voice")
     async def api_voice(

@@ -244,8 +244,14 @@ def test_fastapi_health_status_and_ws_wake_lock(tmp_path: Path) -> None:
     client = TestClient(app)
 
     assert client.get("/health").json()["status"] == "ok"
+    home = client.get("/")
+    assert home.status_code == 200 and "LocalJarvis" in home.text
     st = client.get("/api/status").json()
-    assert "persona" in st and "vad_backend" in st
+    assert "persona" in st and "vad_backend" in st and "api_key_configured" in st
+    hist = client.get("/api/history").json()
+    assert hist["messages"] == []
+    tts_h = client.get("/api/tts/health").json()
+    assert "provider" in tts_h and "clone_online" in tts_h
 
     # Multi-device wake-up deduplication lock (500ms)
     with client.websocket_connect("/ws/client/mac-a") as ws_a, client.websocket_connect("/ws/client/mac-b") as ws_b:
